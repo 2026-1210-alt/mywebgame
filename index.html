@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>아이스크림 타워 쌓기 (Ice Cream Tower)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: linear-gradient(180deg, #bae6fd 0%, #fef08a 100%);
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Glassmorphism UI */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Bounce Animation */
+        @keyframes floatTitle {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-10px) rotate(1deg); }
+        }
+
+        .animated-title {
+            animation: floatTitle 3s infinite ease-in-out;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #f472b6;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="relative flex items-center justify-center min-h-screen">
+
+    <!-- 메인 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 게임 시작 모달 -->
+    <div id="startModal" class="absolute inset-0 flex items-center justify-center p-4 z-50 bg-sky-900/40 backdrop-blur-sm">
+        <div class="glass-card w-full max-w-md p-6 md:p-8 rounded-3xl text-center relative overflow-hidden shadow-2xl">
+            <div class="text-6xl mb-2 animated-title">🍦</div>
+            <h1 class="text-4xl font-black text-pink-500 mb-1 drop-shadow-sm">아이스크림 타워</h1>
+            <p class="text-amber-700 text-sm font-bold mb-6">달콤한 아이스크림을 무한히 쌓아보세요!</p>
+
+            <!-- 닉네임 입력 -->
+            <div class="mb-5 text-left">
+                <label class="block text-xs font-black text-pink-600 mb-1 ml-1">플레이어 닉네임</label>
+                <input type="text" id="playerNameInput" maxlength="10" value="달콤이" 
+                       class="w-full px-4 py-3 rounded-2xl bg-white/90 border-2 border-pink-300 text-gray-800 font-bold focus:outline-none focus:border-pink-500 transition text-center text-lg">
+            </div>
+
+            <!-- 버튼 영역 -->
+            <div class="space-y-3">
+                <button id="startGameBtn" class="w-full py-4 rounded-2xl font-black text-xl bg-gradient-to-r from-pink-400 to-rose-500 text-white shadow-lg hover:from-pink-500 hover:to-rose-600 transform active:scale-95 transition">
+                    게임 시작 (START)
+                </button>
+                <button id="showLeaderboardBtn" class="w-full py-3 rounded-2xl font-bold text-md bg-amber-100 text-amber-800 border-2 border-amber-300 hover:bg-amber-200 transition">
+                    🏆 주간 순위표 보기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 인게임 HUD -->
+    <div id="hud" class="absolute inset-0 pointer-events-none hidden flex flex-col justify-between p-4 md:p-6 z-10">
+        <!-- 상단 바 -->
+        <div class="flex justify-between items-start">
+            <!-- 점수 및 콤보 -->
+            <div class="glass-card p-4 rounded-2xl border-white/80 shadow-md">
+                <div class="text-xs text-amber-800 font-bold mb-0.5">내 점수</div>
+                <div id="hudScore" class="text-3xl font-black text-pink-500">0 점</div>
+                <div id="hudCombo" class="text-xs font-bold text-amber-600 mt-1 opacity-0 transition">0 Combo!</div>
+            </div>
+
+            <!-- 목숨 & 높이 -->
+            <div class="glass-card p-4 rounded-2xl border-white/80 shadow-md text-right">
+                <div id="hudLives" class="text-xl mb-1">❤️❤️❤️</div>
+                <div class="text-xs text-gray-500 font-bold">쌓은 개수: <span id="hudHeight" class="text-pink-500 font-black">0</span>개</div>
+            </div>
+        </div>
+
+        <!-- 하단 조작 가이드 -->
+        <div class="text-center text-xs text-amber-900/70 font-bold bg-white/40 backdrop-blur-xs py-1.5 px-4 rounded-full self-center border border-white/60 shadow-sm">
+            💡 마우스나 터치로 콘을 움직여 떨어지는 아이스크림을 받으세요!
+        </div>
+    </div>
+
+    <!-- 게임 오버 모달 -->
+    <div id="gameOverModal" class="absolute inset-0 flex items-center justify-center p-4 z-50 bg-sky-900/60 backdrop-blur-md hidden">
+        <div class="glass-card w-full max-w-md p-8 rounded-3xl text-center relative overflow-hidden shadow-2xl">
+            <div class="text-5xl mb-2">💥</div>
+            <h2 class="text-3xl font-black text-rose-500 mb-1">GAME OVER</h2>
+            <p class="text-gray-600 text-sm font-bold mb-5">아이스크림 타워가 쓰러졌습니다!</p>
+
+            <div class="bg-amber-50/80 rounded-2xl p-4 mb-5 space-y-2 border border-amber-200/60 text-amber-900">
+                <div class="flex justify-between text-sm">
+                    <span class="font-bold text-gray-500">최종 점수</span>
+                    <span id="finalScore" class="font-black text-pink-500 text-xl">0 점</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="font-bold text-gray-500">쌓은 아이스크림</span>
+                    <span id="finalScoops" class="font-bold text-amber-700">0 개</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="font-bold text-gray-500">PERFECT 개수</span>
+                    <span id="finalPerfects" class="font-bold text-emerald-600">0 회</span>
+                </div>
+                <div class="flex justify-between text-sm pt-2 border-t border-amber-200/80">
+                    <span class="font-bold text-gray-500">이번 주 최고 기록</span>
+                    <span id="finalWeeklyBest" class="font-black text-purple-600">0 점</span>
+                </div>
+            </div>
+
+            <div id="weeklyNewRecordBadge" class="hidden mb-4 py-1.5 px-4 bg-gradient-to-r from-amber-400 to-yellow-500 rounded-full text-white font-black text-xs uppercase tracking-wider animate-bounce shadow-md">
+                🎉 주간 신기록 달성! 🎉
+            </div>
+
+            <div class="space-y-2">
+                <button id="restartBtn" class="w-full py-4 rounded-2xl font-black text-lg bg-gradient-to-r from-emerald-400 to-teal-500 text-white shadow-lg hover:from-emerald-500 hover:to-teal-600 transform active:scale-95 transition">
+                    다시 도전하기
+                </button>
+                <button id="gameOverLeaderboardBtn" class="w-full py-3 rounded-2xl font-bold text-md bg-amber-100 text-amber-800 border-2 border-amber-300 hover:bg-amber-200 transition">
+                    🏆 주간 순위표 확인
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 주간 순위표 모달 -->
+    <div id="leaderboardModal" class="absolute inset-0 flex items-center justify-center p-4 z-50 bg-black/60 backdrop-blur-md hidden">
+        <div class="glass-card w-full max-w-md p-6 rounded-3xl text-center relative overflow-hidden shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-amber-200">
+                <h2 class="text-2xl font-black text-amber-800 flex items-center gap-2">
+                    🏆 주간 랭킹 TOP 10
+                </h2>
+                <button id="closeLeaderboardBtn" class="w-8 h-8 rounded-full bg-amber-200/80 text-amber-900 font-bold flex items-center justify-center hover:bg-amber-300 transition">✕</button>
+            </div>
+
+            <div class="text-xs text-amber-700 font-bold mb-3 bg-amber-100/60 py-1.5 px-3 rounded-xl flex justify-between items-center">
+                <span>⏱️ 주간 리셋까지:</span>
+                <span id="resetTimer" class="font-black text-pink-600">00일 00:00:00</span>
+            </div>
+
+            <div class="overflow-y-auto flex-1 pr-1 space-y-2" id="leaderboardList">
+                <!-- JS 동적 생성 -->
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-amber-200 text-xs text-gray-500 font-bold">
+                매주 월요일 00:00에 순위가 자동 리셋됩니다.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 전역 설정 및 사운드 효과
+        // ==========================================
+        const FLAVORS = [
+            { name: '딸기', color: '#ff758f', darkColor: '#c9184a', lightColor: '#ffccd5', syrupColor: '#a71d31', topping: 'berry_bits' },
+            { name: '바닐라', color: '#fef08a', darkColor: '#d97706', lightColor: '#ffffff', syrupColor: '#b45309', topping: 'vanilla_specks' },
+            { name: '초코', color: '#582f0e', darkColor: '#331a04', lightColor: '#7f4f24', syrupColor: '#271001', topping: 'choco_curls' },
+            { name: '민트초코', color: '#64dfdf', darkColor: '#0077b6', lightColor: '#caf0f8', syrupColor: '#2b1704', topping: 'mint_sprinkles' },
+            { name: '망고', color: '#ffb703', darkColor: '#fb8500', lightColor: '#ffedd5', syrupColor: '#d97706', topping: 'mango_glaze' },
+            { name: '블루베리', color: '#b8c0ff', darkColor: '#4361ee', lightColor: '#e0aaff', syrupColor: '#3a0ca3', topping: 'berry_bits' },
+            { name: '녹차/말차', color: '#70e000', darkColor: '#38b000', lightColor: '#ccff33', syrupColor: '#1d4e89', topping: 'matcha_powder' },
+            { name: '피스타치오', color: '#aACC00', darkColor: '#52b788', lightColor: '#d8f3dc', syrupColor: '#2d6a4f', topping: 'nuts' },
+            { name: '쿠키앤크림', color: '#f8f9fa', darkColor: '#212529', lightColor: '#ffffff', syrupColor: '#1a1a1a', topping: 'cookie_crumbs' }
+        ];
+
+        const VEGGIES = [
+            { name: '브로콜리', color: '#38b000', icon: '🥦' },
+            { name: '당근', color: '#ff7b00', icon: '🥕' },
+            { name: '가지', color: '#7209b7', icon: '🍆' },
+            { name: '피망', color: '#007200', icon: '🫑' }
+        ];
+
+        // Web Audio API 사운드 합성기
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playCatch(isPerfect) {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+
+                const now = this.ctx.currentTime;
+                if (isPerfect) {
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.exponentialRampToValueAtTime(1046.50, now + 0.15); // C6
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                } else {
+                    osc.frequency.setValueAtTime(440, now); // A4
+                    osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.12); // E5
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                }
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            playVeggie() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+
+                const now = this.ctx.currentTime;
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.25);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            playGameOver() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+
+                const now = this.ctx.currentTime;
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.linearRampToValueAtTime(80, now + 0.5);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+        }
+
+        const sounds = new SoundEffects();
+
+        // ==========================================
+        // 2. 게임 상태 및 변수
+        // ==========================================
+        let canvas, ctx;
+        let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let playerName = '달콤이';
+        let score = 0;
+        let combo = 0;
+        let lives = 3;
+        let perfectCount = 0;
+
+        let playerCone = { x: 0, y: 0, width: 84, height: 110 };
+        let stackedScoops = []; // 쌓인 아이스크림 스쿱
+        let fallingItems = [];  // 낙하 중인 아이스크림/야채
+        let floatingTexts = []; // PERFECT / GOOD floating text
+        let creamParticles = []; // 캐치 시 튀는 스플래시 크림 방울
+        let frostParticles = []; // 찬 냉기 아지랑이 파티클
+        let cameraY = 0;
+        let targetCameraY = 0;
+        let lastSpawnTime = 0;
+
+        // ==========================================
+        // 3. 주간 순위표 관리 (ISO 주차 기준)
+        // ==========================================
+        function getWeekKey() {
+            const now = new Date();
+            const startOfYear = new Date(now.getFullYear(), 0, 1);
+            const pastDaysOfYear = (now - startOfYear) / 86400000;
+            const weekNum = Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7);
+            return `icecream_weekly_${now.getFullYear()}_W${weekNum}`;
+        }
+
+        function getWeeklyLeaderboard() {
+            const key = getWeekKey();
+            const stored = localStorage.getItem(key);
+            if (stored) return JSON.parse(stored);
+
+            // 초기 더미 라이벌 데이터
+            const defaultBoard = [
+                { name: "민트초코러버", score: 3200, date: "월요일" },
+                { name: "아이스마스터", score: 2850, date: "화요일" },
+                { name: "초코덕후", score: 2400, date: "수요일" },
+                { name: "달콤퀸", score: 1950, date: "목요일" },
+                { name: "딸기공주", score: 1500, date: "금요일" },
+                { name: "바닐라맨", score: 1200, date: "토요일" },
+                { name: "디저트왕", score: 850, date: "일요일" }
+            ];
+            localStorage.setItem(key, JSON.stringify(defaultBoard));
+            return defaultBoard;
+        }
+
+        function saveWeeklyScore(name, newScore) {
+            const key = getWeekKey();
+            let board = getWeeklyLeaderboard();
+
+            const existingIndex = board.findIndex(item => item.name === name);
+            if (existingIndex !== -1) {
+                if (newScore > board[existingIndex].score) {
+                    board[existingIndex].score = newScore;
+                }
+            } else {
+                board.push({ name: name, score: newScore, date: "방금 전" });
+            }
+
+            board.sort((a, b) => b.score - a.score);
+            board = board.slice(0, 10); // 상위 10명만 유지
+
+            localStorage.setItem(key, JSON.stringify(board));
+            return board;
+        }
+
+        function renderLeaderboardUI() {
+            const board = getWeeklyLeaderboard();
+            const listEl = document.getElementById("leaderboardList");
+            listEl.innerHTML = "";
+
+            board.forEach((item, index) => {
+                const isMe = item.name === playerName;
+                const row = document.createElement("div");
+                row.className = `flex justify-between items-center p-3 rounded-2xl ${isMe ? 'bg-pink-100 border-2 border-pink-400 font-bold' : 'bg-white/80 border border-amber-100'}`;
+                
+                let medal = `${index + 1}위`;
+                if (index === 0) medal = "🥇 1위";
+                else if (index === 1) medal = "🥈 2위";
+                else if (index === 2) medal = "🥉 3위";
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="text-sm font-black text-amber-800 min-w-[42px]">${medal}</span>
+                        <span class="text-sm text-gray-800 truncate max-w-[120px]">${item.name}</span>
+                    </div>
+                    <span class="font-black text-pink-500 text-sm">${item.score.toLocaleString()} 점</span>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        function updateResetTimer() {
+            const now = new Date();
+            const nextMonday = new Date();
+            nextMonday.setDate(now.getDate() + ((1 + 7 - now.getDay()) % 7 || 7));
+            nextMonday.setHours(0, 0, 0, 0);
+
+            const diff = nextMonday - now;
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+            const mins = Math.floor((diff / (1000 * 60)) % 60);
+            const secs = Math.floor((diff / 1000) % 60);
+
+            const timerEl = document.getElementById("resetTimer");
+            if (timerEl) {
+                timerEl.innerText = `${days}일 ${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }
+        }
+
+        // ==========================================
+        // 4. 낙하 아이템 스폰 & 물리 처리
+        // ==========================================
+        function spawnFallingItem() {
+            const isVeggie = Math.random() < 0.22; // 22% 확률 야채
+            const radius = 34;
+            const x = Math.random() * (canvas.width - radius * 2) + radius;
+
+            if (isVeggie) {
+                const veg = VEGGIES[Math.floor(Math.random() * VEGGIES.length)];
+                fallingItems.push({
+                    type: 'veggie',
+                    x: x,
+                    y: -50 + cameraY,
+                    radius: radius,
+                    speed: 1.2 + Math.random() * 0.8 + (stackedScoops.length * 0.03),
+                    data: veg,
+                    rotation: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 0.05
+                });
+            } else {
+                const flavor = FLAVORS[Math.floor(Math.random() * FLAVORS.length)];
+                fallingItems.push({
+                    type: 'scoop',
+                    x: x,
+                    y: -50 + cameraY,
+                    radius: radius,
+                    speed: 1.0 + Math.random() * 0.7 + (stackedScoops.length * 0.025),
+                    flavor: flavor
+                });
+            }
+        }
+
+        function createCreamSplash(x, y, flavor) {
+            for (let i = 0; i < 14; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 2 + Math.random() * 4.5;
+                creamParticles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd - 1.5,
+                    radius: 3 + Math.random() * 5,
+                    color: flavor.color,
+                    darkColor: flavor.darkColor,
+                    alpha: 1.0,
+                    life: 0.8
+                });
+            }
+        }
+
+        function spawnFrostVapor(x, y) {
+            if (Math.random() < 0.3) {
+                frostParticles.push({
+                    x: x + (Math.random() - 0.5) * 40,
+                    y: y + (Math.random() - 0.5) * 20,
+                    vx: (Math.random() - 0.5) * 0.5,
+                    vy: -0.8 - Math.random() * 0.8,
+                    radius: 6 + Math.random() * 10,
+                    alpha: 0.4
+                });
+            }
+        }
+
+        function addFloatingText(text, x, y, color) {
+            floatingTexts.push({
+                text: text,
+                x: x,
+                y: y,
+                color: color,
+                alpha: 1.0,
+                scale: 1.5
+            });
+        }
+
+        // ==========================================
+        // 5. 캔버스 랜더링 함수 (초고화질 극실감 랜더링)
+        // ==========================================
+        function drawCone(x, y) {
+            ctx.save();
+            ctx.translate(x, y - cameraY);
+
+            const w = playerCone.width;
+            const h = playerCone.height;
+
+            // 콘 바닥 타원 바닥 그림자
+            ctx.beginPath();
+            ctx.ellipse(0, h + 6, w * 0.35, 10, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+            ctx.fill();
+
+            // 1. 와플 콘 본체 (3D 입체 그라데이션)
+            const coneGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+            coneGrad.addColorStop(0, '#a36224');
+            coneGrad.addColorStop(0.2, '#f3b267');
+            coneGrad.addColorStop(0.5, '#fce0ad');
+            coneGrad.addColorStop(0.8, '#e09849');
+            coneGrad.addColorStop(1, '#7c4312');
+
+            ctx.beginPath();
+            ctx.moveTo(-w / 2, 0);
+            ctx.lineTo(w / 2, 0);
+            ctx.lineTo(0, h);
+            ctx.closePath();
+            
+            ctx.fillStyle = coneGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#5a2d0c';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // 2. 극실감 입체 격자 무늬
+            ctx.save();
+            ctx.clip(); // 콘 바디 내부 제한
+
+            // 사선 우하향 깊은 음영
+            ctx.strokeStyle = 'rgba(90, 45, 12, 0.55)';
+            ctx.lineWidth = 2.8;
+            for (let i = -w * 1.8; i <= w * 1.8; i += 13) {
+                ctx.beginPath();
+                ctx.moveTo(i, -10);
+                ctx.lineTo(i + h * 0.65, h + 10);
+                ctx.stroke();
+            }
+
+            // 사선 좌하향
+            for (let i = -w * 1.8; i <= w * 1.8; i += 13) {
+                ctx.beginPath();
+                ctx.moveTo(i, -10);
+                ctx.lineTo(i - h * 0.65, h + 10);
+                ctx.stroke();
+            }
+
+            // 엠보싱 하이라이트 선
+            ctx.strokeStyle = 'rgba(255, 245, 220, 0.45)';
+            ctx.lineWidth = 1.4;
+            for (let i = -w * 1.8; i <= w * 1.8; i += 13) {
+                ctx.beginPath();
+                ctx.moveTo(i + 1.5, -10);
+                ctx.lineTo(i + 1.5 + h * 0.65, h + 10);
+                ctx.stroke();
+            }
+
+            // 3. 콘 아래를 감싸는 귀여운 파스텔 페이퍼 래퍼 (실제 와플콘 페이퍼)
+            ctx.beginPath();
+            ctx.moveTo(-w * 0.35, h * 0.42);
+            ctx.lineTo(w * 0.35, h * 0.42);
+            ctx.lineTo(0, h);
+            ctx.closePath();
+            const wrapperGrad = ctx.createLinearGradient(-w * 0.35, h * 0.42, w * 0.35, h);
+            wrapperGrad.addColorStop(0, '#f472b6');
+            wrapperGrad.addColorStop(0.5, '#fb7185');
+            wrapperGrad.addColorStop(1, '#e11d48');
+            ctx.fillStyle = wrapperGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 래퍼 줄무늬 패턴
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 3;
+            for (let i = -w; i < w; i += 10) {
+                ctx.beginPath();
+                ctx.moveTo(i, h * 0.42);
+                ctx.lineTo(i + 20, h);
+                ctx.stroke();
+            }
+
+            // 래퍼 중앙 미니 로고 엠블럼
+            ctx.beginPath();
+            ctx.arc(0, h * 0.65, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.font = '9px sans-serif';
+            ctx.fillStyle = '#e11d48';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🍦', 0, h * 0.65);
+
+            ctx.restore();
+
+            // 4. 상단 초코 딥핑 림(Rim) & 입체 테두리
+            ctx.beginPath();
+            ctx.ellipse(0, 0, w / 2 + 3, 11, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#2d180c'; // 다크 초코
+            ctx.fill();
+            ctx.strokeStyle = '#1a0d06';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(0, -2, w / 2 - 2, 7, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#4a2815';
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawScoop(scoop, x, y, scale = 1.0, isTopScoop = false) {
+            ctx.save();
+            ctx.translate(x, y - cameraY);
+            ctx.scale(scale, scale);
+
+            const r = scoop.radius;
+            const flavor = scoop.flavor;
+
+            // 1. 하단 차곡 그림자 (밀착감 극대화)
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.72, r * 0.9, r * 0.32, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fill();
+
+            // 2. 울퉁불퉁한 스쿱 치마/프릴 (실제 아이스크림 펐을 때 질감)
+            const ruffleCount = 11;
+            ctx.fillStyle = flavor.darkColor;
+            for (let i = 0; i < ruffleCount; i++) {
+                const angle = Math.PI * 0.12 + (Math.PI * 0.76) * (i / (ruffleCount - 1));
+                const rx = Math.cos(angle) * (r * 0.92);
+                const ry = Math.sin(angle) * (r * 0.78) + (r * 0.16);
+                const bumpR = r * (0.23 + (i % 3) * 0.04);
+
+                ctx.beginPath();
+                ctx.arc(rx, ry, bumpR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 프릴 하이라이트 겹
+            ctx.fillStyle = flavor.color;
+            for (let i = 0; i < ruffleCount; i++) {
+                const angle = Math.PI * 0.12 + (Math.PI * 0.76) * (i / (ruffleCount - 1));
+                const rx = Math.cos(angle) * (r * 0.88);
+                const ry = Math.sin(angle) * (r * 0.74) + (r * 0.1);
+                const bumpR = r * (0.18 + (i % 3) * 0.03);
+
+                ctx.beginPath();
+                ctx.arc(rx, ry, bumpR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 3. 수제 유기적 구형 외곽 라인 (자연스러운 왜곡 곡면)
+            ctx.beginPath();
+            const segments = 24;
+            for (let i = 0; i <= segments; i++) {
+                const a = (i / segments) * Math.PI * 2;
+                // 미세한 파동으로 완벽한 원이 아닌 수제 스쿱 모형 생성
+                const wave = Math.sin(a * 4 + (flavor.name.length)) * 1.8 + Math.cos(a * 7) * 1.2;
+                const radiusDist = r + wave;
+                const px = Math.cos(a) * radiusDist;
+                const py = Math.sin(a) * radiusDist;
+
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+
+            // 3D 구형 라디얼 입체 그라데이션
+            const mainGrad = ctx.createRadialGradient(
+                -r * 0.38, -r * 0.4, r * 0.05,
+                0, 0, r * 1.08
+            );
+            mainGrad.addColorStop(0, flavor.lightColor || '#ffffff');
+            mainGrad.addColorStop(0.35, flavor.color);
+            mainGrad.addColorStop(0.82, flavor.darkColor);
+            mainGrad.addColorStop(1, flavor.darkColor);
+
+            ctx.fillStyle = mainGrad;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            // 4. 얼음 결정 / 표면 미세 질감 (Micro Stippling Texture)
+            ctx.save();
+            ctx.clip(); // 구체 내부에만 질감 적용
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+            const seed = (flavor.name.length * 19) % 37;
+            for (let i = 0; i < 45; i++) {
+                const tx = Math.sin(i * 3.7 + seed) * (r * 0.85);
+                const ty = Math.cos(i * 2.3 + seed) * (r * 0.85);
+                ctx.fillRect(tx, ty, 1.2, 1.2);
+            }
+
+            // 5. 시럽 흐름 & 드리핑 효과 (Dripping Syrup & Droplets)
+            if (flavor.syrupColor) {
+                ctx.fillStyle = flavor.syrupColor;
+                ctx.globalAlpha = 0.85;
+
+                // 상단 메인 흘러내리는 시럽 리본
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.75, -r * 0.2);
+                ctx.bezierCurveTo(-r * 0.3, -r * 0.7, r * 0.1, -r * 0.3, r * 0.7, -r * 0.1);
+                ctx.bezierCurveTo(r * 0.8, r * 0.2, r * 0.4, r * 0.1, 0, r * 0.25);
+                ctx.bezierCurveTo(-r * 0.4, r * 0.4, -r * 0.8, 0, -r * 0.75, -r * 0.2);
+                ctx.fill();
+
+                // 가장자리 떨어지는 시럽 방울 (Drips)
+                ctx.beginPath();
+                ctx.arc(-r * 0.5, r * 0.35, 4.5, 0, Math.PI * 2);
+                ctx.arc(r * 0.45, r * 0.42, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.globalAlpha = 1.0;
+            }
+
+            // 6. 맛별 고품질 3D 토핑
+            if (flavor.topping === 'mint_sprinkles' || flavor.topping === 'berry_bits') {
+                // 3D 레인보우 / 컬러 스프링클 (Rainbow Jimmies)
+                const sprinkleColors = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#38b000', '#ffffff'];
+                for (let i = 0; i < 16; i++) {
+                    const tx = Math.sin(i * 2.7 + seed) * (r * 0.72);
+                    const ty = Math.cos(i * 1.9 + seed) * (r * 0.68);
+                    const angle = (i * 37) * Math.PI / 180;
+
+                    ctx.save();
+                    ctx.translate(tx, ty);
+                    ctx.rotate(angle);
+
+                    // 스프링클 3D 바디
+                    ctx.fillStyle = sprinkleColors[i % sprinkleColors.length];
+                    ctx.beginPath();
+                    ctx.roundRect(-4, -1.8, 8, 3.6, 1.8);
+                    ctx.fill();
+                    // 광택
+                    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                    ctx.fillRect(-3, -1.2, 3, 1);
+
+                    ctx.restore();
+                }
+            } else if (flavor.topping === 'choco_curls') {
+                // 얇게 말린 3D 생초콜릿 컬 (Chocolate Curls)
+                ctx.strokeStyle = '#271001';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                for (let i = 0; i < 10; i++) {
+                    const tx = Math.sin(i * 3.3 + seed) * (r * 0.65);
+                    const ty = Math.cos(i * 2.1 + seed) * (r * 0.6);
+
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, 6, 0, Math.PI * 1.4);
+                    ctx.stroke();
+                }
+            } else if (flavor.topping === 'nuts') {
+                // 바삭한 아몬드/피스타치오 견과류 분태
+                ctx.fillStyle = '#d4a373';
+                for (let i = 0; i < 15; i++) {
+                    const tx = Math.sin(i * 4.1 + seed) * (r * 0.72);
+                    const ty = Math.cos(i * 2.8 + seed) * (r * 0.72);
+
+                    ctx.beginPath();
+                    ctx.moveTo(tx, ty);
+                    ctx.lineTo(tx + 5, ty - 3);
+                    ctx.lineTo(tx + 8, ty + 2);
+                    ctx.lineTo(tx + 2, ty + 5);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            } else if (flavor.topping === 'cookie_crumbs') {
+                // 진한 블랙 오레오 쿠키 바삭 크럼블
+                ctx.fillStyle = '#111111';
+                for (let i = 0; i < 30; i++) {
+                    const tx = Math.sin(i * 3.5 + seed) * (r * 0.78);
+                    const ty = Math.cos(i * 2.2 + seed) * (r * 0.75);
+                    const dotR = 1.5 + (i % 4) * 0.8;
+
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, dotR, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (flavor.topping === 'vanilla_specks') {
+                // 천연 바닐라 빈 가루
+                ctx.fillStyle = '#3a2e2b';
+                for (let i = 0; i < 40; i++) {
+                    const tx = Math.sin(i * 4.7 + seed) * (r * 0.82);
+                    const ty = Math.cos(i * 3.1 + seed) * (r * 0.82);
+                    ctx.fillRect(tx, ty, 1.4, 1.4);
+                }
+            } else if (flavor.topping === 'matcha_powder') {
+                // 쌉싸름한 말차 그린 파우더
+                ctx.fillStyle = '#2d6a4f';
+                ctx.globalAlpha = 0.65;
+                for (let i = 0; i < 50; i++) {
+                    const tx = Math.sin(i * 5.3 + seed) * (r * 0.8);
+                    const ty = Math.cos(i * 3.9 + seed) * (r * 0.8);
+                    ctx.fillRect(tx, ty, 2, 2);
+                }
+                ctx.globalAlpha = 1.0;
+            }
+
+            ctx.restore(); // clip 해제
+
+            // 7. 입체 반사 광택 하이라이트 (Glossy Specular Reflection)
+            const highlightGrad = ctx.createRadialGradient(
+                -r * 0.4, -r * 0.42, 0,
+                -r * 0.4, -r * 0.42, r * 0.5
+            );
+            highlightGrad.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
+            highlightGrad.addColorStop(0.4, 'rgba(255, 255, 255, 0.25)');
+            highlightGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+            ctx.beginPath();
+            ctx.arc(-r * 0.4, -r * 0.42, r * 0.5, 0, Math.PI * 2);
+            ctx.fillStyle = highlightGrad;
+            ctx.fill();
+
+            // 8. 맨 꼭대기 탑 스쿱인 경우 반짝이는 3D 체리(Cherry on Top) 추가
+            if (isTopScoop) {
+                const cherryY = -r * 0.92;
+                
+                // 체리 꼭지 줄기
+                ctx.beginPath();
+                ctx.moveTo(2, cherryY - 4);
+                ctx.bezierCurveTo(12, cherryY - 22, 18, cherryY - 18, 14, cherryY - 32);
+                ctx.strokeStyle = '#386641';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // 체리 본체 (3D 구형 체리)
+                const cherryGrad = ctx.createRadialGradient(
+                    -3, cherryY - 3, 1,
+                    0, cherryY, 12
+                );
+                cherryGrad.addColorStop(0, '#ff758f');
+                cherryGrad.addColorStop(0.3, '#d90429');
+                cherryGrad.addColorStop(0.9, '#780000');
+                cherryGrad.addColorStop(1, '#590000');
+
+                ctx.beginPath();
+                ctx.arc(0, cherryY, 11, 0, Math.PI * 2);
+                ctx.fillStyle = cherryGrad;
+                ctx.fill();
+
+                // 체리 하이라이트 반사점
+                ctx.beginPath();
+                ctx.arc(-4, cherryY - 4, 3, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawVeggie(item) {
+            ctx.save();
+            ctx.translate(item.x, item.y - cameraY);
+            ctx.rotate(item.rotation);
+
+            ctx.font = '38px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(item.data.icon, 0, 0);
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 6. 메인 업데이트 & 랜더링 루프
+        // ==========================================
+        function updateGame() {
+            if (gameState !== 'PLAYING') return;
+
+            // 일정 시간마다 스폰 (속도에 맞춰 스폰 간격 조정)
+            const now = Date.now();
+            const spawnInterval = Math.max(1100, 2100 - stackedScoops.length * 28);
+            if (now - lastSpawnTime > spawnInterval) {
+                spawnFallingItem();
+                lastSpawnTime = now;
+            }
+
+            // 받쳐줄 기준점 Y (가장 위의 스쿱 또는 콘 상단)
+            let topTargetY = playerCone.y;
+            if (stackedScoops.length > 0) {
+                topTargetY = stackedScoops[stackedScoops.length - 1].y - 35;
+                // 맨 위 스쿱에서 차가운 냉기 피어오름
+                spawnFrostVapor(playerCone.x, topTargetY);
+            }
+
+            // 카메라 Y 목표값 업데이트 (스쿱이 높이 쌓이면 위로 스크롤)
+            targetCameraY = Math.min(0, topTargetY - canvas.height * 0.65);
+            cameraY += (targetCameraY - cameraY) * 0.1;
+
+            // 낙하 아이템 업데이트
+            for (let i = fallingItems.length - 1; i >= 0; i--) {
+                const item = fallingItems[i];
+                item.y += item.speed;
+
+                if (item.type === 'veggie') {
+                    item.rotation += item.rotSpeed;
+                }
+
+                // 충돌 검사 대상 좌표
+                const catchY = topTargetY;
+                const catchX = playerCone.x;
+
+                // 지점 도달 시 충돌 판정
+                if (Math.abs(item.y - catchY) < 22 && item.y < catchY + 15) {
+                    const dist = Math.abs(item.x - catchX);
+
+                    if (item.type === 'scoop') {
+                        if (dist < 46) { // 받기 성공
+                            const isPerfect = dist < 16;
+                            
+                            if (isPerfect) {
+                                score += 100;
+                                combo++;
+                                perfectCount++;
+                                addFloatingText("PERFECT! +100", catchX, catchY - 20, "#10b981");
+                                sounds.playCatch(true);
+                            } else {
+                                score += 70;
+                                combo = 0;
+                                addFloatingText("GOOD +70", catchX, catchY - 20, "#f59e0b");
+                                sounds.playCatch(false);
+                            }
+
+                            // 쫀득한 크림 스플래시 파티클 생성
+                            createCreamSplash(catchX, catchY, item.flavor);
+
+                            // 쌓인 스쿱 리스트에 추가
+                            stackedScoops.push({
+                                xOffset: (item.x - catchX) * 0.55,
+                                y: catchY,
+                                radius: item.radius,
+                                flavor: item.flavor
+                            });
+
+                            fallingItems.splice(i, 1);
+                            updateHUD();
+                            continue;
+                        }
+                    } else if (item.type === 'veggie') {
+                        if (dist < 42) { // 야채를 받았을 때 감점 및 차감
+                            score = Math.max(0, score - 50);
+                            combo = 0;
+                            lives--;
+                            addFloatingText("OH NO! -50", catchX, catchY - 20, "#ef4444");
+                            sounds.playVeggie();
+
+                            fallingItems.splice(i, 1);
+                            updateHUD();
+
+                            if (lives <= 0) {
+                                triggerGameOver();
+                            }
+                            continue;
+                        }
+                    }
+                }
+
+                // 화면 아래로 완전히 벗어난 경우 제거
+                if (item.y - cameraY > canvas.height + 60) {
+                    if (item.type === 'scoop') {
+                        lives--;
+                        combo = 0;
+                        const floatX = Math.max(50, Math.min(canvas.width - 50, item.x));
+                        addFloatingText("MISS! 💔", floatX, canvas.height - 100 + cameraY, "#ef4444");
+                        sounds.playVeggie();
+                        updateHUD();
+
+                        if (lives <= 0) {
+                            fallingItems.splice(i, 1);
+                            triggerGameOver();
+                            break;
+                        }
+                    }
+                    fallingItems.splice(i, 1);
+                }
+            }
+
+            // 크림 방울 스플래시 파티클 애니메이션
+            for (let i = creamParticles.length - 1; i >= 0; i--) {
+                const p = creamParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.25; // 중력 적용
+                p.alpha -= 0.025;
+                if (p.alpha <= 0) {
+                    creamParticles.splice(i, 1);
+                }
+            }
+
+            // 차가운 냉기 아지랑이 파티클 애니메이션
+            for (let i = frostParticles.length - 1; i >= 0; i--) {
+                const fp = frostParticles[i];
+                fp.x += fp.vx;
+                fp.y += fp.vy;
+                fp.radius += 0.2;
+                fp.alpha -= 0.012;
+                if (fp.alpha <= 0) {
+                    frostParticles.splice(i, 1);
+                }
+            }
+
+            // 부유 텍스트 애니메이션
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 1.2;
+                ft.alpha -= 0.02;
+                ft.scale = Math.max(1.0, ft.scale - 0.03);
+                if (ft.alpha <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        function drawGame() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 차가운 냉기 입자 그리기 (배경 레이어)
+            frostParticles.forEach(fp => {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(fp.x, fp.y - cameraY, fp.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, fp.alpha)})`;
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 2. 콘 그리기
+            drawCone(playerCone.x, playerCone.y);
+
+            // 3. 쌓인 스쿱들 그리기 (높이에 따른 물리 흔들림 추가)
+            const time = Date.now() * 0.003;
+            let currentY = playerCone.y;
+
+            stackedScoops.forEach((scoop, index) => {
+                currentY -= 35;
+                // 높이가 높아질수록 유연하게 흔들거리는 물리 효과
+                const swayAmt = Math.sin(time + index * 0.4) * Math.min(index * 0.75, 18);
+                const drawX = playerCone.x + scoop.xOffset + swayAmt;
+                scoop.y = currentY;
+
+                const isTop = (index === stackedScoops.length - 1);
+                drawScoop(scoop, drawX, currentY, 1.0, isTop);
+            });
+
+            // 4. 낙하 중인 아이템들 그리기
+            fallingItems.forEach(item => {
+                if (item.type === 'scoop') {
+                    drawScoop(item, item.x, item.y, 1.0, false);
+                } else {
+                    drawVeggie(item);
+                }
+            });
+
+            // 5. 스플래시 크림 방울 파티클 그리기
+            creamParticles.forEach(p => {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - cameraY, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 6. Floating Text 이펙트
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.font = `900 ${Math.floor(24 * ft.scale)}px 'Jua', sans-serif`;
+                ctx.fillStyle = ft.color;
+                ctx.globalAlpha = Math.max(0, ft.alpha);
+                ctx.textAlign = 'center';
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 10;
+                ctx.fillText(ft.text, ft.x, ft.y - cameraY);
+                ctx.restore();
+            });
+        }
+
+        function gameLoop() {
+            updateGame();
+            drawGame();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 7. HUD 및 상태 업데이트
+        // ==========================================
+        function updateHUD() {
+            document.getElementById("hudScore").innerText = `${score.toLocaleString()} 점`;
+            document.getElementById("hudHeight").innerText = stackedScoops.length;
+
+            let hearts = "";
+            for (let i = 0; i < 3; i++) {
+                hearts += i < lives ? "❤️" : "🖤";
+            }
+            document.getElementById("hudLives").innerText = hearts;
+
+            const comboEl = document.getElementById("hudCombo");
+            if (combo >= 2) {
+                comboEl.innerText = `${combo} PERFECT Combo! 🔥`;
+                comboEl.classList.remove("opacity-0");
+            } else {
+                comboEl.classList.add("opacity-0");
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            sounds.playGameOver();
+
+            document.getElementById("hud").classList.add("hidden");
+
+            document.getElementById("finalScore").innerText = `${score.toLocaleString()} 점`;
+            document.getElementById("finalScoops").innerText = `${stackedScoops.length} 개`;
+            document.getElementById("finalPerfects").innerText = `${perfectCount} 회`;
+
+            // 주간 순위 저장 및 처리
+            const updatedBoard = saveWeeklyScore(playerName, score);
+            const myWeeklyRecord = updatedBoard.find(item => item.name === playerName);
+            const weeklyBestScore = myWeeklyRecord ? myWeeklyRecord.score : score;
+
+            document.getElementById("finalWeeklyBest").innerText = `${weeklyBestScore.toLocaleString()} 점`;
+
+            const badge = document.getElementById("weeklyNewRecordBadge");
+            if (score >= weeklyBestScore && score > 0) {
+                badge.classList.remove("hidden");
+            } else {
+                badge.classList.add("hidden");
+            }
+
+            document.getElementById("gameOverModal").classList.remove("hidden");
+        }
+
+        function startGame() {
+            sounds.init();
+            const inputVal = document.getElementById("playerNameInput").value.trim();
+            playerName = inputVal || "달콤이";
+
+            score = 0;
+            combo = 0;
+            lives = 3;
+            perfectCount = 0;
+            stackedScoops = [];
+            fallingItems = [];
+            floatingTexts = [];
+            cameraY = 0;
+            targetCameraY = 0;
+            lastSpawnTime = Date.now();
+
+            playerCone.x = canvas.width / 2;
+            playerCone.y = canvas.height - 120;
+
+            gameState = 'PLAYING';
+
+            document.getElementById("startModal").classList.add("hidden");
+            document.getElementById("gameOverModal").classList.add("hidden");
+            document.getElementById("leaderboardModal").classList.add("hidden");
+            document.getElementById("hud").classList.remove("hidden");
+
+            updateHUD();
+        }
+
+        // ==========================================
+        // 8. 이벤트 리스너 및 브라우저 초기화
+        // ==========================================
+        window.addEventListener("DOMContentLoaded", () => {
+            canvas = document.getElementById("gameCanvas");
+            ctx = canvas.getContext("2d");
+
+            function handleResize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                if (gameState !== 'PLAYING') {
+                    playerCone.x = canvas.width / 2;
+                    playerCone.y = canvas.height - 120;
+                }
+            }
+            handleResize();
+            window.addEventListener("resize", handleResize);
+
+            // 마우스 & 터치 조작
+            function moveCone(clientX) {
+                if (gameState === 'PLAYING') {
+                    playerCone.x = Math.max(playerCone.width / 2, Math.min(canvas.width - playerCone.width / 2, clientX));
+                }
+            }
+
+            window.addEventListener("mousemove", (e) => moveCone(e.clientX));
+            window.addEventListener("touchmove", (e) => {
+                if (e.touches.length > 0) {
+                    moveCone(e.touches[0].clientX);
+                }
+            }, { passive: true });
+
+            // 버튼 클릭 이벤트
+            document.getElementById("startGameBtn").onclick = startGame;
+            document.getElementById("restartBtn").onclick = startGame;
+
+            document.getElementById("showLeaderboardBtn").onclick = () => {
+                renderLeaderboardUI();
+                document.getElementById("leaderboardModal").classList.remove("hidden");
+            };
+
+            document.getElementById("gameOverLeaderboardBtn").onclick = () => {
+                renderLeaderboardUI();
+                document.getElementById("leaderboardModal").classList.remove("hidden");
+            };
+
+            document.getElementById("closeLeaderboardBtn").onclick = () => {
+                document.getElementById("leaderboardModal").classList.add("hidden");
+            };
+
+            // 타이머 주기 업데이트
+            setInterval(updateResetTimer, 1000);
+            updateResetTimer();
+
+            // 게임 루프 시작
+            requestAnimationFrame(gameLoop);
+        });
+    </script>
+</body>
+</html>
